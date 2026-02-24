@@ -102,6 +102,38 @@ server.post('/api/auth/login', (req, res) => {
     res.status(200).json({ access_token });
 });
 
+// middleware to verify JWT token
+function verifyToken(req, res, next) {
+    const authHeader = req.headers['authorization'];
+    if (!authHeader) {
+        return res.status(401).json({ status: 401, message: 'No token provided' });
+    }
+    const token = authHeader.split(' ')[1]; // Bearer <token>
+    if (!token) {
+        return res.status(401).json({ status: 401, message: 'Malformed token' });
+    }
+    try {
+        const decoded = jwt.verify(token, SECRET_KEY);
+        req.user = decoded;
+        next();
+    } catch (err) {
+        return res.status(401).json({ status: 401, message: 'Invalid or expired token' });
+    }
+}
+
+// define the api endpoint to retrieve user data (protected)
+server.get('/api/user', verifyToken, (req, res) => {
+    const { username } = req.user;
+    const userdb = JSON.parse(fs.readFileSync('./users.json', 'UTF-8'));
+    const user = userdb.users.find((u) => u.username === username);
+    if (!user) {
+        return res.status(404).json({ status: 404, message: 'User not found' });
+    }
+    // Return user data without the password
+    const { password, ...userData } = user;
+    res.status(200).json(userData);
+});
+
 server.listen(8080, () => {
     console.log('Running Auth API Server');
 });
